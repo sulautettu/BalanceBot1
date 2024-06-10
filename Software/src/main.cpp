@@ -997,12 +997,6 @@ void parseCommand(char* data, uint8_t length) {
         }
         break;
       }
-      // case 'h':
-      //   plot.enable = atoi(data+1);
-      //   break;
-      // case 'i':
-      //   plot.prescaler = atoi(data+1);
-      //   break;
       case 'j':
         gyroGain = atof(data+1);
         break;
@@ -1023,6 +1017,35 @@ void parseCommand(char* data, uint8_t length) {
       case 'n':
         gyroFilterConstant = atof(&data[1]);
         break;
+      case 'r': { // r for remote control
+        char cmd2 = data[1];
+        switch (cmd2) {
+          case 's':
+            remoteControl.selfRight = 1;
+            break;
+          case 'd':
+            remoteControl.disableControl = 1;
+            break;
+          case 'o':
+            remoteControl.override = 1;
+            break;
+          case 'c': {
+            char *p = data+1;
+            int16_t param1 = 0, param2 = 0;
+            param1 = atoi(++p);
+            p = strchr(p, ',');
+            if (p)
+            {
+              param2 = atoi(++p);
+            }
+            remoteControl.speed = param2;
+            remoteControl.steer = param1;
+            Serial << "Speed, steer: " << param1 << ", " << param2 << endl;
+            break;
+          }
+        }
+        break;
+      }
       case 'w': {
         char cmd2 = data[1];
         char buf[63];
@@ -1059,7 +1082,7 @@ void parseCommand(char* data, uint8_t length) {
             len = length-3;
             memcpy(buf, &data[2], len);
             buf[len] = 0;
-            if (len>=8) {
+            if (len>=4) {
               preferences.putBytes("robot_name", buf, 63);
             }
             Serial << "Updated robot name to: " << buf << endl;
@@ -1192,44 +1215,6 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
               cmd c;
               memcpy(c.arr, payload, 6);
               Serial << "Binary: " << c.grp << "\t" << c.cmd << "\t" << c.val << "\t" << sizeof(cmd) << endl;
-            //
-            //   if (c.grp<parList::groupCounter) {
-            //     if (c.grp==0 && c.cmd<100) {
-            //       pidParList.set(c.cmd,c.val);
-            //
-            //       // pidPar[c.cmd].setFloat(c.val);
-            //     }
-            //     if (c.cmd==253) {
-            //       pidParList.sendList(&wsServer);
-            //     }
-            //     if (c.cmd==254) {
-            //       pidParList.read();
-            //     }
-            //     if (c.cmd==255) {
-            //       pidParList.write();
-            //     }
-            //   } else if (c.grp==100) {
-              if (c.grp==100) {
-                switch (c.cmd) {
-                  case 0:
-                    remoteControl.speed = c.val;
-                    break;
-                  case 1:
-                    remoteControl.steer = c.val;
-                    break;
-                  case 2:
-                    remoteControl.selfRight = 1;
-                    break;
-                  case 3:
-                    remoteControl.disableControl = 1;
-                    break;
-                }
-                // if (c.cmd==0) {
-                //   remoteControl.speed = c.val;
-                // } else if (c.cmd==1) {
-                //   remoteControl.steer = c.val;
-                // }
-              }
             }
 
             break;
