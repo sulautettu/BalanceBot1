@@ -56,7 +56,7 @@ float steerFilterConstant = 0.9;  // how fast it reacts to inputs, higher = soft
 
 #define INPUT_PS3 // PS3 controller via bluetooth. Dependencies take up quite some program space!
 
-#define STEPPER_DRIVER_A4988 // Use A4988 stepper driver, which uses different microstepping settings
+// #define STEPPER_DRIVER_A4988 // Use A4988 stepper driver, which uses different microstepping settings
 
 // ----- Type definitions
 typedef union {
@@ -384,7 +384,6 @@ void setup() {
       wifiConnected = 1;
       
       digitalWrite(PIN_LED_LEFT, 0);
-      digitalWrite(PIN_LED_RIGHT, 1);
     } else {
       Serial.println("Could not connect to known WiFi network");
     }
@@ -396,8 +395,12 @@ void setup() {
     WiFi.softAP(robotName, "turboturbo");
     Serial << "AP named '" << WiFi.softAPSSID() << "' started, IP address: " << WiFi.softAPIP() << endl;
     
-    digitalWrite(PIN_LED_LEFT, 1);
-    digitalWrite(PIN_LED_RIGHT, 0);
+    for (uint8_t k=0; k<3; k++) {
+      digitalWrite(PIN_LED_LEFT, 1);
+      delay(100);
+      digitalWrite(PIN_LED_LEFT, 0);
+      delay(100);
+    }
   }
 
   ArduinoOTA.setHostname(robotName);
@@ -706,7 +709,6 @@ void loop() {
         motLeft.speed = 0;
         motRight.speed = 0;
         digitalWrite(motEnablePin, 1); // Inverted action on enable pin
-        digitalWrite(PIN_LED_LEFT, 0);
         digitalWrite(PIN_LED_RIGHT, 0);
       }
       if (abs(filterAngle)<angleEnableThreshold && selfRight) {
@@ -1012,7 +1014,7 @@ void parseCommand(char* data, uint8_t length) {
               param2 = atoi(++p);
             }
             remoteControl.speed = param2 * remoteControl.speedGain;
-            remoteControl.steer = param1 * remoteControl.steerGain;
+            remoteControl.steer = param1 * remoteControl.steerGain * 2;
             Serial << "Speed, steer: " << param1 << ", " << param2 << endl;
             break;
           }
