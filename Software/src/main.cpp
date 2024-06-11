@@ -103,8 +103,8 @@ Depending on which state the robot is in.
 struct {
   float speed = 0;
   float steer = 0;
-  float speedGain = 0.7;
-  float steerGain = 0.6;
+  float speedGain = 0.25;
+  float steerGain = 0.25;
   float speedOffset = 0.0;
   bool selfRight = 0;
   bool disableControl = 0;
@@ -148,7 +148,7 @@ Preferences preferences;
 #define motUStepPin2 12
 #define motUStepPin3 13
 
-fastStepper motLeft(5, 4, 0, motLeftTimerFunction);
+fastStepper motLeft(5, 4, 0, motLeftTimerFunction, true);
 fastStepper motRight(2, 15, 1, motRightTimerFunction);
 
 uint8_t microStep = 16;
@@ -216,31 +216,6 @@ char BTaddress[20] = "00:00:00:00:00:00";
 // Noise source (for system identification)
 boolean noiseSourceEnable = 0;
 float noiseSourceAmplitude = 1;
-
-// ----- Parameter definitions -----
-// void updatePIDParameters() {
-//   pidAngle.updateParameters();
-//   pidSpeed.updateParameters();
-//   pidPos.updateParameters();
-// }
-// par pidPar[] = {&pidAngle.K, &pidAngle.Ti, &pidAngle.Td, &pidAngle.N, &pidAngle.R, &pidAngle.minOutput, &pidAngle.maxOutput, &pidAngle.controllerType,
-//   &pidPos.K, &pidPos.Ti, &pidPos.Td, &pidPos.N, &pidPos.R, &pidPos.minOutput, &pidPos.maxOutput, &pidPos.controllerType,
-//   &pidSpeed.K, &pidSpeed.Ti, &pidSpeed.Td, &pidSpeed.N, &pidSpeed.R, &pidSpeed.minOutput, &pidSpeed.maxOutput, &pidSpeed.controllerType, &updatePIDParameters};
-//
-// parList pidParList(pidPar);
-
-// par motorPar[] = {&motorCurrent, &maxStepSpeed};
-// par wifiPar[] = {&wifiMode, &wifiSSID, &wifiKey};
-// par sensorPar[] = {&gyroOffset, &gyroGain, &angleOffset, &updateGyroOffset, &updateAngleOffset};
-// par controlPar[] = {&remoteType, &controlMode};
-
-// struct {
-//   struct {
-//     uint8_t mode;
-//     char ssid[30];
-//     char key[30];
-//   } wifi;
-// } settings;
 
 // ----- Interrupt functions -----
 portMUX_TYPE timerMux = portMUX_INITIALIZER_UNLOCKED;
@@ -407,6 +382,9 @@ void setup() {
       Serial.print("Connected to WiFi with IP address: ");
       Serial.println(WiFi.localIP());
       wifiConnected = 1;
+      
+      digitalWrite(PIN_LED_LEFT, 0);
+      digitalWrite(PIN_LED_RIGHT, 1);
     } else {
       Serial.println("Could not connect to known WiFi network");
     }
@@ -417,6 +395,9 @@ void setup() {
     // WiFi.softAPConfig(apIP, apIP, IPAddress(192,168,178,24));
     WiFi.softAP(robotName, "turboturbo");
     Serial << "AP named '" << WiFi.softAPSSID() << "' started, IP address: " << WiFi.softAPIP() << endl;
+    
+    digitalWrite(PIN_LED_LEFT, 1);
+    digitalWrite(PIN_LED_RIGHT, 0);
   }
 
   ArduinoOTA.setHostname(robotName);
@@ -456,7 +437,7 @@ void setup() {
 
   httpServer.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
     Serial.println("Loading index.htm");
-    request->send(SPIFFS, "/index.htm");
+    request->send(SPIFFS, "/control2.htm");
   });
 
   httpServer.serveStatic("/", SPIFFS, "/");
@@ -539,7 +520,6 @@ void setup() {
 
   Serial.println("Booted, ready for driving!");
 
-  digitalWrite(PIN_LED_RIGHT, 1);
 }
 
 
@@ -645,13 +625,6 @@ void loop() {
       }
 
       steer = avgSteer;
-      // if (abs(avgSteer)>1) {
-      //   steer = avgSteer * (1 - abs(avgSpeed)/150.0);
-      // } else {
-      //   steer = 0;
-      // }
-
-      // }
 
       // Switch to position control if no input is received for a certain amount of time
       if (tNowMs-lastInputTime>2000 && controlMode == 2) {
@@ -1038,11 +1011,17 @@ void parseCommand(char* data, uint8_t length) {
             {
               param2 = atoi(++p);
             }
-            remoteControl.speed = param2;
-            remoteControl.steer = param1;
+            remoteControl.speed = param2 * remoteControl.speedGain;
+            remoteControl.steer = param1 * remoteControl.steerGain;
             Serial << "Speed, steer: " << param1 << ", " << param2 << endl;
             break;
           }
+          case 'g':
+            remoteControl.speedGain = atof(data+2);
+            break;
+          case 'h':
+            remoteControl.steerGain = atof(data+2);
+            break;
         }
         break;
       }
@@ -1089,6 +1068,9 @@ void parseCommand(char* data, uint8_t length) {
             break;
           }
         break;}
+      case 'z':
+        sendConfigurationData(0);
+        break;
     }
   }
 }
@@ -1201,7 +1183,7 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
         case WStype_CONNECTED: {
                 IPAddress ip = wsServer.remoteIP(num);
                 Serial.printf("[%u] Connected from %d.%d.%d.%d url: %s\n", num, ip[0], ip[1], ip[2], ip[3], payload);
-                sendConfigurationData(num);
+                wsServer.sendTXT(num, "Connected");
             }
             break;
         case WStype_TEXT:

@@ -87,13 +87,14 @@
     <div id='item'> </div>
   </div>
   <button type="button" onclick="send('s', 0, 80, this)" style="height:100px;width:100px">Self right</button>
-  <button type="button" onclick="send('d', 0, 80, this)" style="height:100px;width:100px">Disable</button>
-  <button type="button" onclick="send('o', 0, 80, this)" style="height:100px;width:100px">Override</button>
+  <button type="button" onclick="send('d', 0, 80, this)" style="height:100px;width:100px">Disable</button><br /><br /><br /><br /><br />
+Speed gain<input id="speedgain" type="range" min="0" max="1" value="0.25"   step=".05" class="slider-color" oninput="send('g', this.value,80,this)" onChange="send('g', this.value,0,this)" />
+Steer gain<input id="steergain" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send('h', this.value,80,this)" onChange="send('h', this.value,0,this)" />
 </div>
 
 <script>
-var trimslider = document.querySelector('#servotrim');
-var maxspeedslider = document.querySelector('#maxspeed');
+var speedgainslider = document.querySelector('#speedgain');
+var steergainslider = document.querySelector('#steergain');
 var dragItem = document.querySelector('#item');
 var joystick = document.querySelector('#container');
 
@@ -152,8 +153,8 @@ function connect_ws() {
   
   ws.onopen = function() {
     connectiondisplay.textContent = "Connected";
-    send(3, trimslider.value,0,trimslider);
-    send(2, maxspeedslider.value,0,maxspeedslider); 
+    send('g', speedgainslider.value,0,speedgainslider);
+    send('h', steergainslider.value,0,steergainslider); 
     retransmitInterval=setInterval(function ws_onopen_ping() {
       if (ws.bufferedAmount == 0)
       {
@@ -283,7 +284,7 @@ joystick.setTranslate = function () {
     dragItem.style.webkitTransform = transformstr;
     var xval = this.currentX * 100 / (this.offsetWidth / joystickfactor);
     var yval = this.currentY * 100 / (this.offsetHeight / joystickfactor);
-    send('c',Math.round(xval) + ',' + Math.round(yval),80,this);
+    send('c',Math.round(xval) + ',' + Math.round(-yval),80,this);
 }
 
 joystick.addEventListener('touchstart', function(event) { this.dragStart(event); }.bind(joystick), false);
