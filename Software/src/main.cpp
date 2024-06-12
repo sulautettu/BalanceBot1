@@ -36,6 +36,7 @@ Also, you have to publish all modifications.
 #include "driver/adc.h"
 #include "esp_adc_cal.h"
 #include <Update.h>
+#include <AsyncUDP.h>
 
 // ----- Input method
 
@@ -233,6 +234,7 @@ void IRAM_ATTR motRightTimerFunction() {
   portEXIT_CRITICAL_ISR(&timerMux);
 }
 
+void onNewUdpPackage(const uint8_t *pData, size_t uiSize);
 
 void setMotorCurrent() {
   dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
@@ -330,6 +332,9 @@ void rxFalling() {  // will be called when the ppm peak is over
 }
 #endif
 
+AsyncUDP g_udpSocket;
+#define uiREMOTE_CTRL_PORT 2320
+
 // ----- Main code
 void setup() {
 
@@ -392,6 +397,9 @@ void setup() {
     sprintf(buf, "gyro_offset_%u", i);
     gyroOffset[i] = preferences.getShort(buf, 0);
     Serial << gyroOffset[i] << "\t";
+
+    // Setup udp socket
+    
   }
   Serial << endl;
 
@@ -585,7 +593,12 @@ void setup() {
 
   Serial.println("Booted, ready for driving!");
 
+  
+   g_udpSocket.listen(uiREMOTE_CTRL_PORT);
+   g_udpSocket.onPacket([](AsyncUDPPacket packet){ onNewUdpPackage(packet.data(), packet.length()); });
+
 }
+
 
 
 float mapfloat(float x, float in_min, float in_max, float out_min, float out_max)
@@ -940,6 +953,11 @@ void loop() {
   }
 
   // delay(1);
+}
+
+void onNewUdpPackage(const uint8_t *pData, size_t uiSize)
+{
+  parseCommand((char*)pData, uiSize);
 }
 
 void parseSerial() {
