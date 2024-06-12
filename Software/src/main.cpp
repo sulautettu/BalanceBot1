@@ -35,6 +35,7 @@ Also, you have to publish all modifications.
 #include <Ps3Controller.h>
 #include "driver/adc.h"
 #include "esp_adc_cal.h"
+#include <Update.h>
 
 // ----- Input method
 
@@ -54,7 +55,7 @@ float steerFilterConstant = 0.9;  // how fast it reacts to inputs, higher = soft
 // FlySkyIBus signal containing 8 RC-Channels in 1 PIN ("RX" on board)
 #define INPUT_IBUS
 
-#define INPUT_PS3 // PS3 controller via bluetooth. Dependencies take up quite some program space!
+// #define INPUT_PS3 // PS3 controller via bluetooth. Dependencies take up quite some program space!
 
 // #define STEPPER_DRIVER_A4988 // Use A4988 stepper driver, which uses different microstepping settings
 
@@ -137,6 +138,7 @@ void IRAM_ATTR motRightTimerFunction();
 const char* http_username = "admin";
 const char* http_password = "admin";
 AsyncWebServer httpServer(80);
+size_t content_len;
 WebSocketsServer wsServer = WebSocketsServer(81);
 
 // -- EEPROM
@@ -248,6 +250,46 @@ void wirelessTask(void * parameters) {
     wsServer.loop();
     delay(2);
   }
+}
+
+void handleUpdate(AsyncWebServerRequest *request) {
+  char* html = "<form method='POST' action='/doUpdate' enctype='multipart/form-data'><input type='file' name='update'><input type='submit' value='Update'></form>";
+  request->send(200, "text/html", html);
+}
+
+void handleDoUpdate(AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data, size_t len, bool final) {
+  if (!index){
+    Serial.println("Update");
+    content_len = request->contentLength();
+    // if filename includes spiffs, update the spiffs partition
+    int cmd = (filename.indexOf("spiffs") > -1) ? U_SPIFFS : U_FLASH;
+
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN, cmd)) {
+      Update.printError(Serial);
+    }
+  }
+
+  if (Update.write(data, len) != len) {
+    Update.printError(Serial);
+  }
+
+  if (final) {
+    AsyncWebServerResponse *response = request->beginResponse(302, "text/plain", "Please wait while the device reboots");
+    response->addHeader("Refresh", "20");  
+    response->addHeader("Location", "/");
+    request->send(response);
+    if (!Update.end(true)){
+      Update.printError(Serial);
+    } else {
+      Serial.println("Update complete");
+      Serial.flush();
+      ESP.restart();
+    }
+  }
+}
+
+void printProgress(size_t prg, size_t sz) {
+  Serial.printf("Progress: %d%%\n", (prg*100)/content_len);
 }
 
 // -- PPM Input
@@ -377,6 +419,7 @@ void setup() {
     Serial << "Connecting to '" << ssid << "'" << endl;
     // Serial << "Connecting to '" << ssid << "', '" << key << "'" << endl;
     WiFi.mode(WIFI_STA);
+    WiFi.setHostname(robotName);
     WiFi.begin(ssid, key);
     if (!(WiFi.waitForConnectResult() != WL_CONNECTED)) {
       Serial.print("Connected to WiFi with IP address: ");
@@ -405,28 +448,37 @@ void setup() {
 
   ArduinoOTA.setHostname(robotName);
   ArduinoOTA
-  .onStart([]() {
-    String type;
-    if (ArduinoOTA.getCommand() == U_FLASH)
-      type = "sketch";
-    else // U_SPIFFS
-      type = "filesystem";
-    Serial.println("Start updating " + type);
-  })
-  .onEnd([]() {
-    Serial.println("\nEnd");
-  })
-  .onProgress([](unsigned int progress, unsigned int total) {
-    Serial.printf("Progress: %u%%\r\n", (progress / (total / 100)));
-  })
-  .onError([](ota_error_t error) {
-    Serial.printf("Error[%u]: ", error);
-    if (error == OTA_AUTH_ERROR) Serial.println("Auth Failed");
-    else if (error == OTA_BEGIN_ERROR) Serial.println("Begin Failed");
-    else if (error == OTA_CONNECT_ERROR) Serial.println("Connect Failed");
-    else if (error == OTA_RECEIVE_ERROR) Serial.println("Receive Failed");
-    else if (error == OTA_END_ERROR) Serial.println("End Failed");
-  });
+    .onStart([]() {
+      String type;
+      if (ArduinoOTA.getCommand() == U_FLASH) {
+        type = "sketch";
+      } else {  // U_SPIFFS
+        type = "filesystem";
+      }
+
+      // NOTE: if updating SPIFFS this would be the place to unmount SPIFFS using SPIFFS.end()
+      Serial.println("Start updating " + type);
+    })
+    .onEnd([]() {
+      Serial.println("\nEnd");
+    })
+    .onProgress([](unsigned int progress, unsigned int total) {
+      Serial.printf("Progress: %u%%\r", (progress / (total / 100)));
+    })
+    .onError([](ota_error_t error) {
+      Serial.printf("Error[%u]: ", error);
+      if (error == OTA_AUTH_ERROR) {
+        Serial.println("Auth Failed");
+      } else if (error == OTA_BEGIN_ERROR) {
+        Serial.println("Begin Failed");
+      } else if (error == OTA_CONNECT_ERROR) {
+        Serial.println("Connect Failed");
+      } else if (error == OTA_RECEIVE_ERROR) {
+        Serial.println("Receive Failed");
+      } else if (error == OTA_END_ERROR) {
+        Serial.println("End Failed");
+      }
+    });
 
   ArduinoOTA.begin();
 
@@ -443,6 +495,14 @@ void setup() {
     request->send(SPIFFS, "/control2.htm");
   });
 
+  
+  httpServer.on("/update", HTTP_GET, [](AsyncWebServerRequest *request){handleUpdate(request);});
+  httpServer.on("/doUpdate", HTTP_POST,
+    [](AsyncWebServerRequest *request) {},
+    [](AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data,
+                  size_t len, bool final) {handleDoUpdate(request, filename, index, data, len, final);}
+  );
+
   httpServer.serveStatic("/", SPIFFS, "/");
   httpServer.onNotFound([](AsyncWebServerRequest *request){
       request->send(404, "text/plain", "FileNotFound");
@@ -450,6 +510,8 @@ void setup() {
 
   httpServer.addHandler(new SPIFFSEditor(SPIFFS,http_username,http_password));
   httpServer.begin();
+  
+  Update.onProgress(printProgress);
 
   wsServer.begin();
   wsServer.onEvent(webSocketEvent);
@@ -736,7 +798,6 @@ void loop() {
 
       if ((abs(filterAngle)<angleEnableThreshold || selfRight) && !disableControl) { // (re-)enable and reset stuff
         enableControl = 1;
-        digitalWrite(PIN_LED_LEFT, 1);
         digitalWrite(PIN_LED_RIGHT, 1);
 
         controlMode = 1;
@@ -1014,7 +1075,7 @@ void parseCommand(char* data, uint8_t length) {
               param2 = atoi(++p);
             }
             remoteControl.speed = param2 * remoteControl.speedGain;
-            remoteControl.steer = param1 * remoteControl.steerGain * 2;
+            remoteControl.steer = param1 * remoteControl.steerGain;
             Serial << "Speed, steer: " << param1 << ", " << param2 << endl;
             break;
           }
@@ -1181,11 +1242,13 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
     switch(type) {
         case WStype_DISCONNECTED:
             Serial.printf("[%u] Disconnected!\n", num);
+            digitalWrite(PIN_LED_LEFT, 0);
             break;
         case WStype_CONNECTED: {
                 IPAddress ip = wsServer.remoteIP(num);
                 Serial.printf("[%u] Connected from %d.%d.%d.%d url: %s\n", num, ip[0], ip[1], ip[2], ip[3], payload);
                 wsServer.sendTXT(num, "Connected");
+                digitalWrite(PIN_LED_LEFT, 1);
             }
             break;
         case WStype_TEXT:
