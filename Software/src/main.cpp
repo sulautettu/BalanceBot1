@@ -118,7 +118,7 @@ struct {
 // ----- Function prototypes
 void sendWifiList(void);
 void parseSerial();
-void parseCommand(char* data, uint8_t length);
+String parseCommand(char* data, uint8_t length);
 void calculateGyroOffset(uint8_t nSample);
 void readSensor();
 void initSensor(uint8_t n);
@@ -207,6 +207,7 @@ float rxg, ayg, azg;
 #define BATTERY_VOLTAGE_SCALING_FACTOR (100+3.3)/3.3
 #define BATTERY_VOLTAGE_FILTER_COEFFICIENT 0.99
 esp_adc_cal_characteristics_t adc_chars;
+static float avgBatteryVoltage = 0;
 
 // -- WiFi
 // const char host[] = "balancingrobot";
@@ -234,7 +235,7 @@ void IRAM_ATTR motRightTimerFunction() {
   portEXIT_CRITICAL_ISR(&timerMux);
 }
 
-void onNewUdpPackage(const uint8_t *pData, size_t uiSize);
+void onNewUdpPackage(AsyncUDPPacket packet);
 
 void setMotorCurrent() {
   dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
@@ -595,7 +596,7 @@ void setup() {
 
   
    g_udpSocket.listen(uiREMOTE_CTRL_PORT);
-   g_udpSocket.onPacket([](AsyncUDPPacket packet){ onNewUdpPackage(packet.data(), packet.length()); });
+   g_udpSocket.onPacket([](AsyncUDPPacket packet){ onNewUdpPackage(packet); });
 
 }
 
@@ -618,7 +619,6 @@ void loop() {
   int32_t avgMotStep;
   float pidPosOutput = 0, pidSpeedOutput = 0;
   static uint8_t k = 0;
-  static float avgBatteryVoltage = 0;
   static uint32_t lastInputTime = 0;
   uint32_t tNowMs;
   float absSpeed = 0;
@@ -858,10 +858,14 @@ void loop() {
     // updateStepper(&motRight);
 
     // Measure battery voltage, and send to connected client(s), if any
-    float newBatteryVoltage = 0; //analogRead(PIN_BATTERY_VOLTAGE);
     uint32_t reading =  adc1_get_raw(ADC_CHANNEL_BATTERY_VOLTAGE);
     uint32_t voltage = esp_adc_cal_raw_to_voltage(reading, &adc_chars);
-    avgBatteryVoltage = avgBatteryVoltage*BATTERY_VOLTAGE_FILTER_COEFFICIENT + (voltage/1000.0)*BATTERY_VOLTAGE_SCALING_FACTOR*(1-BATTERY_VOLTAGE_FILTER_COEFFICIENT);
+    float newBatteryVoltage = (voltage/1000.0)*BATTERY_VOLTAGE_SCALING_FACTOR; //analogRead(PIN_BATTERY_VOLTAGE);
+    if (newBatteryVoltage<0.001) { // First reading
+      avgBatteryVoltage = newBatteryVoltage;
+    } else {
+      avgBatteryVoltage = avgBatteryVoltage*BATTERY_VOLTAGE_FILTER_COEFFICIENT + newBatteryVoltage*(1-BATTERY_VOLTAGE_FILTER_COEFFICIENT);
+    }
 
     // Send battery voltage readout periodically to web page, if any clients are connected
     static unsigned long tLastBattery;
@@ -874,6 +878,9 @@ void loop() {
       }
       tLastBattery = tNowMs;
     }
+
+    // Send data back over interface if requested earlier with command
+
 
     if (k==plot.prescaler) {
       k = 0;
@@ -955,9 +962,11 @@ void loop() {
   // delay(1);
 }
 
-void onNewUdpPackage(const uint8_t *pData, size_t uiSize)
+void onNewUdpPackage(AsyncUDPPacket packet)
 {
-  parseCommand((char*)pData, uiSize);
+  String returnBuf;
+  returnBuf = parseCommand((char*) packet.data(), packet.length());
+  packet.print(returnBuf);
 }
 
 void parseSerial() {
@@ -978,10 +987,16 @@ void parseSerial() {
 
 }
 
-void parseCommand(char* data, uint8_t length) {
+String parseCommand(char* data, uint8_t length) {
+  // String returnBuf = "";
+  char returnBuf[64];
   float val2;
   if ((data[length-1]=='x') && length>=3) {
     switch (data[0]) {
+      case 'b': { // Measure battery voltage
+        sprintf(returnBuf, "Battery voltage: %.2f", avgBatteryVoltage);
+        break;
+      }
       case 'c': { // Change controller parameter
         uint8_t controllerNumber = data[1] - '0';
         char cmd2 = data[2];
@@ -1154,6 +1169,7 @@ void parseCommand(char* data, uint8_t length) {
         break;
     }
   }
+  return returnBuf;
 }
 
 void sendWifiList(void) {
