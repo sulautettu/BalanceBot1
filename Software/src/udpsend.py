@@ -20,6 +20,10 @@ while True:
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.bind((ip,0))
     sock.sendto(str.encode(strCmd), ("255.255.255.255", UDP_PORT))
-    msg = sock.recv(64);
-    print(msg)
+    try:
+      msg = sock.recv(64);
+      print(msg)
+    except:
+      print("No return message")
+
 

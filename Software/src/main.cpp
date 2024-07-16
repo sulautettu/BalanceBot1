@@ -37,6 +37,13 @@ Also, you have to publish all modifications.
 #include "esp_adc_cal.h"
 #include <Update.h>
 #include <AsyncUDP.h>
+#include "captivePortal.h"
+#include "audioPlayer.h"
+
+
+// #include <DNSServer.h>
+
+// DNSServer dnsServer;
 
 // ----- Input method
 
@@ -196,7 +203,7 @@ float gyroGain = 1.0;
 float rxg, ayg, azg;
 
 // -- Others
-#define PIN_LED 32
+// #define PIN_LED 32
 #define PIN_MOTOR_CURRENT 25
 #define PIN_LED_LEFT 33
 #define PIN_LED_RIGHT 26
@@ -263,6 +270,8 @@ void handleUpdate(AsyncWebServerRequest *request) {
 void handleDoUpdate(AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data, size_t len, bool final) {
   if (!index){
     Serial.println("Update");
+    digitalWrite(PIN_LED_LEFT, 1);
+    digitalWrite(PIN_LED_RIGHT, 1);
     content_len = request->contentLength();
     // if filename includes spiffs, update the spiffs partition
     int cmd = (filename.indexOf("spiffs") > -1) ? U_SPIFFS : U_FLASH;
@@ -353,10 +362,10 @@ void setup() {
   digitalWrite(motEnablePin, 1); // Disable steppers during startup
   setMicroStep(microStep);
 
-  pinMode(PIN_LED, OUTPUT);
+  // pinMode(PIN_LED, OUTPUT);
   pinMode(PIN_LED_LEFT, OUTPUT);
   pinMode(PIN_LED_RIGHT, OUTPUT);
-  digitalWrite(PIN_LED, 0);
+  // digitalWrite(PIN_LED, 0);
   digitalWrite(PIN_LED_LEFT, 1); // Turn on one LED to indicate we are live
   digitalWrite(PIN_LED_RIGHT, 0);
 
@@ -491,13 +500,6 @@ void setup() {
 
   ArduinoOTA.begin();
 
-  // Start DNS server
-  if (MDNS.begin(robotName)) {
-    Serial.print("MDNS responder started, name: ");
-    Serial.println(robotName);
-  } else {
-    Serial.println("Could not start MDNS responder");
-  }
 
   httpServer.on("/", HTTP_GET, [](AsyncWebServerRequest *request){
     Serial.println("Loading index.htm");
@@ -511,6 +513,32 @@ void setup() {
     [](AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data,
                   size_t len, bool final) {handleDoUpdate(request, filename, index, data, len, final);}
   );
+
+  // Add captive portal
+  if (!wifiConnected) { // Running in AP mode
+  
+    // dnsServer.start(53, "*", WiFi.softAPIP());
+    // httpServer.addHandler(new CaptiveRequestHandler());//only when requested from AP
+    // httpServer.on("/generate_204", HTTP_GET, [](AsyncWebServerRequest * request) {
+    //   Serial.println("captive portal req generate 204 received");
+    //   request->redirect("/control2.htm");
+    // });
+
+    // httpServer.on("/fwlink", HTTP_GET, [](AsyncWebServerRequest * request) {
+    //   Serial.println("Captive portal fwlink received");
+    //   request->redirect("/control2.html");
+    // });
+
+  } else {
+    // Start DNS server
+    if (MDNS.begin(robotName)) {
+      Serial.print("MDNS responder started, name: ");
+      Serial.println(robotName);
+    } else {
+      Serial.println("Could not start MDNS responder");
+    }
+  }
+
 
   httpServer.serveStatic("/", SPIFFS, "/");
   httpServer.onNotFound([](AsyncWebServerRequest *request){
@@ -527,13 +555,6 @@ void setup() {
 
   MDNS.addService("http", "tcp", 80);
   MDNS.addService("ws", "tcp", 81);
-
-  // Make some funny sounds
-  // for (uint8_t i=0; i<150; i++) {
-  //   motRight.speed = 500 + i*10;
-  //   updateStepper(&motRight);
-  //   delay(5);
-  // }
 
   dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
 
@@ -945,6 +966,8 @@ void loop() {
     IBus.loop();
     #endif
     wsServer.loop();
+    // dnsServer.processNextRequest();
+
 
     // Handle PS3 controller
     #ifdef INPUT_PS3
@@ -1118,6 +1141,40 @@ String parseCommand(char* data, uint8_t length) {
           case 'h':
             remoteControl.steerGain = atof(data+2);
             break;
+          case 'l': {
+            uint8_t val = atoi(data+2);
+            if (val>1) {
+              digitalWrite(PIN_LED_LEFT, !digitalRead(PIN_LED_LEFT));
+            } else {
+              digitalWrite(PIN_LED_LEFT, atoi(data+2));
+            }
+            break;
+          }
+          case 'm': {
+            uint8_t val = atoi(data+2);
+            if (val>1) {
+              digitalWrite(PIN_LED_RIGHT, !digitalRead(PIN_LED_RIGHT));
+            } else {
+              digitalWrite(PIN_LED_RIGHT, atoi(data+2));
+            }
+            break;
+          }
+          case 'n': 
+            player.playAsync(melodyPowerOn);
+            break;
+          case 'p': 
+            player.playAsync(melodyBeepBeep);
+            break;
+          case 'r': {
+            String fileName = data;
+            Serial.println(fileName);
+            fileName = fileName.substring(2, length-1);
+            Serial.println(fileName);
+            Melody melody = MelodyFactory.loadRtttlFile(fileName);
+            player.playAsync(melody);
+            break;
+          }
+
         }
         break;
       }
