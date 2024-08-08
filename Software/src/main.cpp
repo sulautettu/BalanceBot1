@@ -56,7 +56,7 @@ float steerFilterConstant = 0.9;  // how fast it reacts to inputs, higher = soft
 
 #define INPUT_PS3 // PS3 controller via bluetooth. Dependencies take up quite some program space!
 
-#define STEPPER_DRIVER_A4988 // Use A4988 stepper driver, which uses different microstepping settings
+// #define STEPPER_DRIVER_A4988 // Use A4988 stepper driver, which uses different microstepping settings
 
 // ----- Type definitions
 typedef union {
@@ -103,8 +103,8 @@ Depending on which state the robot is in.
 struct {
   float speed = 0;
   float steer = 0;
-  float speedGain = 0.7;
-  float steerGain = 0.6;
+  float speedGain = 0.15;
+  float steerGain = 0.25;
   float speedOffset = 0.0;
   bool selfRight = 0;
   bool disableControl = 0;
@@ -148,7 +148,7 @@ Preferences preferences;
 #define motUStepPin2 12
 #define motUStepPin3 13
 
-fastStepper motLeft(5, 4, 0, motLeftTimerFunction);
+fastStepper motLeft(5, 4, 0, motLeftTimerFunction, true);
 fastStepper motRight(2, 15, 1, motRightTimerFunction);
 
 uint8_t microStep = 16;
@@ -1317,19 +1317,19 @@ void sendConfigurationData(uint8_t num) {
 void onPs3Notify() {
   if (Ps3.event.button_down.down) {
     remoteControl.speedGain = 0.05;
-    remoteControl.steerGain = 0.3;
+    remoteControl.steerGain = 0.2;
   }
   if (Ps3.event.button_down.left) {
-    remoteControl.speedGain = 0.1;
-    remoteControl.steerGain = 0.6;
+    remoteControl.speedGain = 0.2;
+    remoteControl.steerGain = 0.25;
   }
   if (Ps3.event.button_down.up) {
-    remoteControl.speedGain = 0.2;
-    remoteControl.steerGain = 0.8;
+    remoteControl.speedGain = 0.3;
+    remoteControl.steerGain = 0.33;
   }
   if (Ps3.event.button_down.right) {
-    remoteControl.speedGain = 0.25;
-    remoteControl.steerGain = 1.0;
+    remoteControl.speedGain = 0.7;
+    remoteControl.steerGain = 0.8;
   }
   if (Ps3.event.button_down.circle)   remoteControl.selfRight = 1;
   if (Ps3.event.button_down.cross)    remoteControl.disableControl = 1;
