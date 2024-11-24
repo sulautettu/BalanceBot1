@@ -148,7 +148,7 @@ Preferences preferences;
 #define motUStepPin2 12
 #define motUStepPin3 13
 
-fastStepper motLeft(5, 4, 0, motLeftTimerFunction, true);
+fastStepper motLeft(5, 4, 0, motLeftTimerFunction);
 fastStepper motRight(2, 15, 1, motRightTimerFunction);
 
 uint8_t microStep = 16;
@@ -584,19 +584,15 @@ void loop() {
       // Edge detection
       bool selfRightInput = IBus.readChannel(3)>1600 && IBus.readChannel(3)<2100;
       bool disableControlInput = IBus.readChannel(3)<1400 && IBus.readChannel(3)>900;
-      static bool lastSelfRightInput = 0, lastDisableControlInput = 0;
+      bool overrideInput = IBus.readChannel(4)>1600; 
+      static bool lastSelfRightInput = 0, lastDisableControlInput = 0, lastOverrideInput = 0;
 
       remoteControl.selfRight = selfRightInput && !lastSelfRightInput;
       remoteControl.disableControl = disableControlInput && !lastDisableControlInput;
+      remoteControl.override = overrideInput && !lastOverrideInput;
 
       lastSelfRightInput = selfRightInput;
       lastDisableControlInput = disableControlInput;
-
-      if (IBus.readChannel(4)>1600) {
-        overrideMode = 1;
-      } else if (IBus.readChannel(4)<1400 && IBus.readChannel(4)>900) {
-        overrideMode = 0;
-      }
     }
     #endif
 
@@ -729,6 +725,7 @@ void loop() {
       // Disable control if robot is almost horizontal. Re-enable if upright.
       if ((abs(filterAngle)>angleDisableThreshold && !selfRight) || disableControl) {
         enableControl = 0;
+        overrideMode = 0;
         // disableControl = 0; // Reset disableControl flag
         motLeft.speed = 0;
         motRight.speed = 0;
@@ -743,17 +740,20 @@ void loop() {
     } else { // Control not active
 
       // Override control
-      if (overrideMode && !lastOverrideMode) { // Transition from disable to enable
+      if (remoteControl.override) { // Transition from disable to enable
+        remoteControl.override = 0;
         // Enable override mode
         motLeft.speed = 0;
         motRight.speed = 0;
         digitalWrite(motEnablePin, 0); // Enable motors
         overrideMode = 1;
-      } else if (!overrideMode && lastOverrideMode) {
-        digitalWrite(motEnablePin, 1); // Inverted action on enable pin
+      }
+
+      if (remoteControl.disableControl) {
+        remoteControl.disableControl = 0;
+        digitalWrite(motEnablePin, 1); // Disable motors
         overrideMode = 0;
       }
-      lastOverrideMode = overrideMode;
 
       if (abs(filterAngle)>angleEnableThreshold+5) { // Only reset disableControl flag if angle is out of "enable" zone, otherwise robot will keep cycling between enable and disable states
         disableControl = 0; 
@@ -894,7 +894,7 @@ void loop() {
     #ifdef INPUT_PS3
     if(Ps3.isConnected()) {
       // PS3 input range is -127 ... 127
-      remoteControl.speed = -1*Ps3.data.analog.stick.ry/1.27 * remoteControl.speedGain + remoteControl.speedOffset;
+      remoteControl.speed = -1*Ps3.data.analog.stick.ly/1.27 * remoteControl.speedGain + remoteControl.speedOffset;
       remoteControl.steer = Ps3.data.analog.stick.rx/1.27 * remoteControl.steerGain;
       // Other PS3 inputs are read in a separate interrupt function
     }
@@ -1321,11 +1321,11 @@ void onPs3Notify() {
   }
   if (Ps3.event.button_down.left) {
     remoteControl.speedGain = 0.2;
-    remoteControl.steerGain = 0.25;
+    remoteControl.steerGain = 0.4;
   }
   if (Ps3.event.button_down.up) {
     remoteControl.speedGain = 0.3;
-    remoteControl.steerGain = 0.33;
+    remoteControl.steerGain = 0.6;
   }
   if (Ps3.event.button_down.right) {
     remoteControl.speedGain = 0.7;
