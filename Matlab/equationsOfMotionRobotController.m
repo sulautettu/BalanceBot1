@@ -6,6 +6,7 @@ syms x phi
 syms phid xd
 syms L g r m1 m2
 syms fext
+syms N Jmot
 
 % Add: controller
 % Simulate with controller
@@ -28,9 +29,8 @@ q = [x;phi];
 
 qd = [xd;phid];
 
-M = diag([m1 m1 m2 m2 0 0]);
+M = diag([m1 m1 m2 m2 Jmot*N^2 0]);
 fi = [0 -m1*g 0 -m2*g fext fext].'; % External forces
-
 
 Tjl = jacobian(T,q);                
 Tik = Tjl.';
@@ -54,7 +54,8 @@ Cout = e*Kp + ed*Kd;
 
 state = [q; qd];
 stateDerivative = [qd; qdd_eqn];
-parSym = [L g r m1 m2];
+parSym = [L g r m1 m2 Jmot N];
+% parSym = [L g r m1 m2 phiRef Kp Kd];
 
 stateDerivativeFun = matlabFunction(stateDerivative, 'vars', {state.', parSym, fext}, 'File', 'stateDerivativeFun');
 % Used for animation later on: find local coordinates from state variables
@@ -62,33 +63,33 @@ localCoordinateFun = matlabFunction(T.', 'vars', {state.', parSym, fext});
 qddFun = matlabFunction(qdd_eqn.', 'vars', {state.', parSym, fext});
 % controlFun = matlabFunction(Cout, 'vars', {state.', parSym});
 
-%% Double checks
-% What is (rotational) acceleration when upper body is horizontal? 
-parVal = [.1 9.81 .04 .1 .2 0 0 0]; % Set controller gains to zero
-qddFun([0 pi/2 0 0], parVal)
-
-% Expected value: torque due to gravity is m2*g*L
-% Acceleration is T/inertia, inertia is m2*L^2
-% So, rotational acceleration is g/L = 98.1 --> correct!
-
-
-% If the robot is leaning forward at a small angle, what acceleration do we
-% expect, and what do we get?
-phiStart = pi*0.5;
-q0 = [0 phiStart 0 0];
-parVal = [.1 9.81 0.04 .1 0.1 1 0.05 phiStart];
-
-% The robot leaning forward gives torque T = sin(phi)*L*m2*g
-% The wheels will transfer this T to a force on the ground F
-% F propels both m1 and m2
-% So, expected acceleration is 
-T = sin(q0(2))*parVal(1)*parVal(5)*parVal(2)
-F = T/parVal(3)
-aLin = F/(parVal(4)+parVal(5))
-
-qddFun(q0, parVal)
-
-%%
+% %% Double checks
+% % What is (rotational) acceleration when upper body is horizontal? 
+% parVal = [.1 9.81 .04 .1 .2 0 0 0]; % Set controller gains to zero
+% qddFun([0 pi/2 0 0], parVal)
+% 
+% % Expected value: torque due to gravity is m2*g*L
+% % Acceleration is T/inertia, inertia is m2*L^2
+% % So, rotational acceleration is g/L = 98.1 --> correct!
+% 
+% 
+% % If the robot is leaning forward at a small angle, what acceleration do we
+% % expect, and what do we get?
+% phiStart = pi*0.5;
+% q0 = [0 phiStart 0 0];
+% parVal = [.1 9.81 0.04 .1 0.1 1 0.05 phiStart];
+% 
+% % The robot leaning forward gives torque T = sin(phi)*L*m2*g
+% % The wheels will transfer this T to a force on the ground F
+% % F propels both m1 and m2
+% % So, expected acceleration is 
+% T = sin(q0(2))*parVal(1)*parVal(5)*parVal(2)
+% F = T/parVal(3)
+% aLin = F/(parVal(4)+parVal(5))
+% 
+% qddFun(q0, parVal)
+% 
+% %%
 
 % %% Try to linearize
 % qLin = [0; pi]; % Point at which to linearize (upright positions)
@@ -106,26 +107,26 @@ qddFun(q0, parVal)
 
 % Simulate
 dtSim = 1e-3;
-TSim = 0.5;
+TSim = 1;
 
 phiStart = pi*0.5;
 
 q0 = [0;phiStart]; 
 qd0 = [0;0];
-parVal = [.1 9.81 0.04 .05 0.1 .1 0.005 0.1];
+parVal = [.05 9.81 0.04 .1 0.1 5e-7 8];
 
 controlPar.Kp = 0.1;
 controlPar.Kd = 0.005;
-controlPar.phiRef = 0.1;
-controlPar.max = 0.1;
-controlPar.min = -0.1;
+controlPar.phiRef = -0.2;
+controlPar.max = 0.2;
+controlPar.min = -controlPar.max;
 
 eom_fun = @(t,s) odeFun(s.', parVal, controlPar);
 tic
 [t,y] = ode45(eom_fun, [0:dtSim:TSim], [q0;qd0]);
 toc
 CoutSim = controlFun(y, controlPar);
-qddSim = odeFun(y, parVal.*ones(length(t),1), controlPar);
+qddSim = qddFun(y, parVal.*ones(length(t),1), CoutSim);
 
 fprintf('Acceleration: %.2f m/s^2\n', qddSim(end,1))
 fprintf('Controller output: %.2f mNm\n', CoutSim(end)*1e3)
