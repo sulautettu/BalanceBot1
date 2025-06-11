@@ -263,7 +263,7 @@ void wirelessTask(void * parameters) {
 }
 
 void handleUpdate(AsyncWebServerRequest *request) {
-  char* html = "<form method='POST' action='/doUpdate' enctype='multipart/form-data'><input type='file' name='update'><input type='submit' value='Update'></form>";
+  char* html = "<form method='POST' action='/doFirmwareUpdate' enctype='multipart/form-data'><input type='file' name='update'><input type='submit' value='Update'></form>";
   request->send(200, "text/html", html);
 }
 
@@ -302,6 +302,33 @@ void handleDoUpdate(AsyncWebServerRequest *request, const String& filename, size
 
 void printProgress(size_t prg, size_t sz) {
   Serial.printf("Progress: %d%%\n", (prg*100)/content_len);
+}
+
+void handleFileUpload(AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data, size_t len, bool final) {
+  String logmessage = "Client:" + request->client()->remoteIP().toString() + " " + request->url();
+  Serial.println(logmessage);
+
+  if (!index) {
+    logmessage = "Upload Start: " + String(filename);
+    // open the file on first call and store the file handle in the request object
+    request->_tempFile = SPIFFS.open("/" + filename, "w");
+    Serial.println(logmessage);
+  }
+
+  if (len) {
+    // stream the incoming chunk to the opened file
+    request->_tempFile.write(data, len);
+    logmessage = "Writing file: " + String(filename) + " index=" + String(index) + " len=" + String(len);
+    Serial.println(logmessage);
+  }
+
+  if (final) {
+    logmessage = "Upload Complete: " + String(filename) + ",size: " + String(index + len);
+    // close the file handle as the upload is now done
+    request->_tempFile.close();
+    Serial.println(logmessage);
+    request->redirect("/");
+  }
 }
 
 // -- PPM Input
@@ -507,12 +534,14 @@ void setup() {
   });
 
   
-  httpServer.on("/update", HTTP_GET, [](AsyncWebServerRequest *request){handleUpdate(request);});
-  httpServer.on("/doUpdate", HTTP_POST,
-    [](AsyncWebServerRequest *request) {},
-    [](AsyncWebServerRequest *request, const String& filename, size_t index, uint8_t *data,
-                  size_t len, bool final) {handleDoUpdate(request, filename, index, data, len, final);}
-  );
+  httpServer.on("/firmwareUpdate", HTTP_GET, [](AsyncWebServerRequest *request){handleUpdate(request);});
+  httpServer.on("/doFirmwareUpdate", HTTP_POST,[](AsyncWebServerRequest *request) {
+        request->send(200);
+      }, handleDoUpdate);
+
+  httpServer.on("/doFileUpload", HTTP_POST, [](AsyncWebServerRequest *request) {
+        request->send(200);
+      }, handleFileUpload);
 
   // Add captive portal
   if (!wifiConnected) { // Running in AP mode
