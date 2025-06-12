@@ -1027,13 +1027,15 @@ void parseSerial() {
   char currentChar;
 
   while (Serial.available()) {
+  String returnBuf;
     currentChar = Serial.read();
     serialBuf[pos++] = currentChar;
-    if (currentChar == 'x') {
-      parseCommand(serialBuf, pos);
+    if (currentChar == '\n') {
+      returnBuf = parseCommand(serialBuf, pos);
       pos = 0;
       while (Serial.available()) Serial.read();
       memset(serialBuf, 0, sizeof(serialBuf));
+      Serial.println(returnBuf);
     }
   }
 
@@ -1041,9 +1043,9 @@ void parseSerial() {
 
 String parseCommand(char* data, uint8_t length) {
   // String returnBuf = "";
-  char returnBuf[64];
+  char returnBuf[128];
   float val2;
-  if ((data[length-1]=='x') && length>=3) {
+  if ((data[length-1]=='\n') && length>=3) {
     switch (data[0]) {
       case 'b': { // Measure battery voltage
         sprintf(returnBuf, "Battery voltage: %.2f", avgBatteryVoltage);
@@ -1073,20 +1075,20 @@ String parseCommand(char* data, uint8_t length) {
         }
         pidTemp->updateParameters();
 
-        Serial << controllerNumber << "\t" << pidTemp->K << "\t" << pidTemp->Ti << "\t" << pidTemp->Td << "\t" << pidTemp->N << "\t" << pidTemp->controllerType << endl;
+        sprintf(returnBuf, "Set controller %d P:%.2f, I:%.2f, D:%.2f, N:%.2f, type: %d", controllerNumber, pidTemp->K, pidTemp->Ti, pidTemp->Td, pidTemp->N, pidTemp->controllerType);
         break;
       }
       case 'a': // Change angle offset
         angleOffset = atof(data+1);
-        Serial << angleOffset << endl;
+        sprintf(returnBuf, "angleOffset updated to %.3f", angleOffset);
         break;
       case 'f':
         gyroFilterConstant = atof(data+1);
-        Serial << gyroFilterConstant << endl;
+        sprintf(returnBuf, "gyroFilterConstant to %.3f", gyroFilterConstant);
         break;
       case 'v':
         motorCurrent = atof(data+1);
-        Serial << motorCurrent << endl;
+        sprintf(returnBuf, "motorCurrent updated to %.3f", motorCurrent);
         dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
         break;
       case 'm':
@@ -1125,10 +1127,11 @@ String parseCommand(char* data, uint8_t length) {
         uint8_t cmd2 = atoi(data+1);
         if (cmd2==1) {  // calibrate gyro
           calculateGyroOffset(100);
+          sprintf(returnBuf, "Gyro offset calibration started");
         } else if (cmd2==2) {  // calibrate acc
-          Serial << "Updating angle offset from " << angleOffset;
+          float oldAngleOffset = angleOffset;
           angleOffset = filterAngle;
-          Serial << " to " << angleOffset << endl;
+          sprintf(returnBuf, "Updating angle offset from %.2f to %.2f", oldAngleOffset, angleOffset);
           preferences.putFloat("angle_offset", angleOffset);
         }
         break;}
@@ -1216,7 +1219,6 @@ String parseCommand(char* data, uint8_t length) {
           case 'r':
             Serial.println("Rebooting...");
             ESP.restart();
-            // pidParList.sendList(&wsServer);
             break;
           case 'l': // Send wifi networks to WS client
             sendWifiList();
@@ -1226,18 +1228,18 @@ String parseCommand(char* data, uint8_t length) {
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             preferences.putBytes("wifi_ssid", buf, 63);
-            Serial << "Updated WiFi SSID to: " << buf << endl;
+            sprintf(returnBuf, "Updated WiFi SSID to %s", buf);
             break;
           case 'k': // Update WiFi key
             len = length-3;
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             preferences.putBytes("wifi_key", buf, 63);
-            Serial << "Updated WiFi key to: " << buf << endl;
+            sprintf(returnBuf, "Updated WiFi key to %s", buf);
             break;
           case 'm': // WiFi mode (0=AP, 1=use SSID)
             preferences.putUInt("wifi_mode", atoi(&data[2]));
-            Serial << "Updated WiFi mode to (0=access point, 1=connect to SSID): " << atoi(&data[2]) << endl;
+            sprintf(returnBuf, "Updated WiFi mode to %d (0=access point, 1=connect to SSID)", atoi(&data[2]));
             break;
           case 'n': // Robot name for access point / dns
             len = length-3;
@@ -1246,16 +1248,16 @@ String parseCommand(char* data, uint8_t length) {
             if (len>=4) {
               preferences.putBytes("robot_name", buf, 63);
             }
-            Serial << "Updated robot name to: " << buf << endl;
+            sprintf(returnBuf, "Updated robot name to:  %s", buf);
             break;
           case 'o': // Robot name for display only
             len = length-3;
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             if (len>=4) {
-              preferences.putBytes("robot_name_display", buf, 63);
+              preferences.putBytes("display_name", buf, 63);
             }
-            Serial << "Updated robot name to: " << buf << endl;
+            sprintf(returnBuf, "Updated robot display name to:  %s", buf);
             break;
           }
         break;}

@@ -1,8 +1,8 @@
 import requests
 
-for k in range(99, 103):
+for k in range(13, 14):
     with open('.pio/build/board1/firmware.bin', 'rb') as f:
-        ipAddr = 'http://10.128.1.' + str(k)
+        ipAddr = 'http://10.128.0.' + str(k)
         print(ipAddr)
         try:
             print('Sending request')

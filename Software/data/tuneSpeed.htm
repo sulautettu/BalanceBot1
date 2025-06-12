@@ -61,7 +61,7 @@ function send(id,value,min_time_transmit,elem) {
         else
         {
           try {
-            ws.send(id + value + 'x');
+            ws.send(id + value + '\n');
             elem.lastSend = new Date().getTime();
             return;
           } catch(e) {

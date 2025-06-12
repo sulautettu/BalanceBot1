@@ -13,8 +13,8 @@ I am a robot. Others now me as <b>XJ#351r</b><br /><br />
 I would like to have a personal name. Could you give me one?<br /><br />
 
 <input type="text" id="wn" value="" style="width:400px" maxlength="32"><br />
-<button type="button" onclick="sendCommand('wn', document.getElementById('wn').value) ">Send name</button>
-<button type="button" onclick="sendCommand('wr',1)">Reboot</button>
+<button type="button" onclick="send('wn', document.getElementById('wn').value, 80, this) ">Send name</button>
+<button type="button" onclick="send('wr',1, 80, this)">Reboot</button>
 
 <br /><br />
 Received name: [new name]<br /><br />
@@ -54,7 +54,7 @@ function send(id,value,min_time_transmit,elem) {
         else
         {
           try {
-            ws.send(id + value + 'x');
+            ws.send(id + value + '\n');
             elem.lastSend = new Date().getTime();
             return;
           } catch(e) {
