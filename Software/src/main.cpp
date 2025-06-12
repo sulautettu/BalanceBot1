@@ -534,7 +534,7 @@ void setup() {
   });
 
   
-  httpServer.on("/firmwareUpdate", HTTP_GET, [](AsyncWebServerRequest *request){handleUpdate(request);});
+  httpServer.on("/firmwareupdate", HTTP_GET, [](AsyncWebServerRequest *request){handleUpdate(request);});
   httpServer.on("/doFirmwareUpdate", HTTP_POST,[](AsyncWebServerRequest *request) {
         request->send(200);
       }, handleDoUpdate);
@@ -1239,12 +1239,21 @@ String parseCommand(char* data, uint8_t length) {
             preferences.putUInt("wifi_mode", atoi(&data[2]));
             Serial << "Updated WiFi mode to (0=access point, 1=connect to SSID): " << atoi(&data[2]) << endl;
             break;
-          case 'n': // Robot name
+          case 'n': // Robot name for access point / dns
             len = length-3;
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             if (len>=4) {
               preferences.putBytes("robot_name", buf, 63);
+            }
+            Serial << "Updated robot name to: " << buf << endl;
+            break;
+          case 'o': // Robot name for display only
+            len = length-3;
+            memcpy(buf, &data[2], len);
+            buf[len] = 0;
+            if (len>=4) {
+              preferences.putBytes("robot_name_display", buf, 63);
             }
             Serial << "Updated robot name to: " << buf << endl;
             break;

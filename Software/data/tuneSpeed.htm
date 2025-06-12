@@ -3,97 +3,32 @@
 <head>
 <meta name='viewport'         content='width=device-width,         initial-scale=1.0,         user-scalable=no' />
 <title>Robot control</title>
-
-<style>
-#outerContainer {
-  width: 80%;
-  margin: auto;
-}
-</style>
-
-
-<style> 
-#container {
-     width: 100%;
-     height: 65vh;
-     background-color: #333;
-     display: flex;
-     align-items: center;
-     justify-content: center;
-     overflow: hidden;
-     border-radius: 7px;
-     touch-action: none;
-}
- #item {
-     width: 100px;
-     height: 100px;
-     background-color: rgb(245, 230, 99);
-     border: 10px solid rgba(136, 136, 136, .5);
-     border-radius: 50%;
-     touch-action: none;
-     user-select: none;
-}
- #item:hover {
-     cursor: pointer;
-     border-width: 20px;
-}
- #item:active {
-     background-color: rgba(168, 218, 220, 1.00);
-}
-</style>
-<style>
-.slider-color {
-  -webkit-appearance: none;
-  width: 100%;
-  height: 20px;
-  margin-top: 10px;
-  margin-bottom: 15px;
-  border-radius: 5px;
-  background: #d3d3d3;
-  outline: none;
-  opacity:0.7;
-  -webkit-transition: opacity .15s ease-in-out;
-  transition: opacity .15s ease-in-out;
-}
-.slider-color:hover {
-  opacity:1;
-}
-.slider-color::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #4CAF50;
-  cursor: pointer;
-}
-.slider-color::-moz-range-thumb {
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 50%;
-  background: #4CAF50;
-  cursor: pointer;
-}
-
-
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id='outerContainer'>
-<span id="connectiondisplay">Trying to connect</span>
-<br>
 <p>Here, you can tell me where to drive. Now that I can stand, I want to go and I want to go fast!</p>
 <p>You can control me with the joystick. Below the joystick, there are some sliders. Find out for yourself how you can make me go fast!</p>
   <div id='container'>
     <div id='item'> </div>
   </div>
-  <button type="button" onclick="send('rs', 0, 80, this)" style="height:80px;width:80px">Self right</button>
-  <button type="button" onclick="send('ro', 0, 80, this)" style="height:80px;width:80px">Override</button>
-  <button type="button" onclick="send('rd', 0, 80, this)" style="height:80px;width:80px">Disable</button><br /><br />
-  Speed gain<input id="speedgain" type="range" min="0" max="0.5" value="0.05"   step=".01" class="slider-color" oninput="send('rg', this.value,80,this)" />
-  Steer gain<input id="steergain" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send('rh', this.value,80,this)" /><br />
-Max: <input id="c2m" type="range" min="0" max="50" step="0.1" oninput=sendData(this);><input type="text" id="c2m_value" readonly value="" style="width:40px"><br />
+  <img src="icon_snail.png" width=10%>  
+  <input id="c1p" type="range" min="0" max="5" value="1"   step=".01" class="slider-color" oninput="send('c1p', this.value,80,this)" />
+  <img src="icon_hare.png" width=10%><br />
+  
+  <img src="icon_speed.png" width=10% style="transform:scale(-1,1);">  
+  <input id="speedgain" type="range" min="0" max="0.5" value="0.05"   step=".01" class="slider-color" oninput="send('rg', this.value,80,this)" />
+  <img src="icon_speed.png" width=10%><br />
+
+  
+  <img src="icon_steer_small.png" width=10%">  
+  <input id="steergain" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send('rh', this.value,80,this)" />
+  <img src="icon_steer_large.png" width=10%><br />
+  
+  <img src="icon_angle_small.png" width=10%">  
+  <input id="c3m" type="range" min="3"    max="50" value="10" step="1" class="slider-color" oninput="send('c3m', this.value,80,this)" />
+  <img src="icon_angle_large.png" width=10%><br />
+Status: <span id="connectiondisplay">Trying to connect</span>
 </div>
 
 
@@ -150,7 +85,7 @@ function send(id,value,min_time_transmit,elem) {
 
 var retransmitInterval;
 const connectiondisplay= document.getElementById('connectiondisplay');
-const WS_URL = "ws://" + window.location.host + ":80/ws";
+const WS_URL = "ws://" + window.location.host + ":81/ws";
 var ws;
 
 function connect_ws() {
