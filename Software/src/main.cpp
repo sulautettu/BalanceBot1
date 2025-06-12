@@ -917,20 +917,6 @@ void loop() {
       avgBatteryVoltage = avgBatteryVoltage*BATTERY_VOLTAGE_FILTER_COEFFICIENT + newBatteryVoltage*(1-BATTERY_VOLTAGE_FILTER_COEFFICIENT);
     }
 
-    // Send battery voltage readout periodically to web page, if any clients are connected
-    static unsigned long tLastBattery;
-    if (tNowMs - tLastBattery > 5000) {
-      if (wsServer.connectedClients(0)>0) {
-        char wBuf[10];
-
-        sprintf(wBuf, "b%.1f", avgBatteryVoltage);
-        wsServer.broadcastTXT(wBuf);
-      }
-      tLastBattery = tNowMs;
-    }
-
-    // Send data back over interface if requested earlier with command
-
 
     if (k==plot.prescaler) {
       k = 0;
@@ -1044,11 +1030,14 @@ void parseSerial() {
 String parseCommand(char* data, uint8_t length) {
   // String returnBuf = "";
   char returnBuf[128];
+  uint16_t retMessageLength = 0;
   float val2;
   if ((data[length-1]=='\n') && length>=3) {
     switch (data[0]) {
       case 'b': { // Measure battery voltage
-        sprintf(returnBuf, "Battery voltage: %.2f", avgBatteryVoltage);
+        if (data[1]=='?') {
+          retMessageLength = sprintf(returnBuf, "Battery voltage: %.3f V\n", avgBatteryVoltage);
+        }
         break;
       }
       case 'c': { // Change controller parameter
@@ -1088,7 +1077,7 @@ String parseCommand(char* data, uint8_t length) {
         break;
       case 'v':
         motorCurrent = atof(data+1);
-        sprintf(returnBuf, "motorCurrent updated to %.3f", motorCurrent);
+        sprintf(returnBuf, "motorCurrent updated to %d", motorCurrent);
         dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
         break;
       case 'm':
@@ -1251,14 +1240,25 @@ String parseCommand(char* data, uint8_t length) {
             sprintf(returnBuf, "Updated robot name to:  %s", buf);
             break;
           case 'o': // Robot name for display only
-            len = length-3;
-            memcpy(buf, &data[2], len);
-            buf[len] = 0;
-            if (len>=4) {
-              preferences.putBytes("display_name", buf, 63);
+          {            
+            if (data[2]=='?') {
+              char displayName[63];
+              preferences.getBytes("display_name", displayName, 63);
+              retMessageLength = sprintf(returnBuf, "Robot name: %s", displayName);
+            } else {
+              len = length-3;
+              memcpy(buf, &data[2], len);
+              buf[len] = 0;
+              if (len>=4) {
+                preferences.putBytes("display_name", buf, 63);
+                retMessageLength = sprintf(returnBuf, "Updated robot display name to:  %s", buf);
+              } else
+              {
+                retMessageLength = sprintf(returnBuf, "Display name should be 4 or more characters long");
+              }
             }
-            sprintf(returnBuf, "Updated robot display name to:  %s", buf);
             break;
+          }
           }
         break;}
       case 'z':

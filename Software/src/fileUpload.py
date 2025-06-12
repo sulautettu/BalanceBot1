@@ -11,6 +11,7 @@ fileNames = ['workshop.htm', 'tuneSpeed.htm']
 # fileNames = ['icon_steer_small.png', 'icon_steer_large.png']
 # fileNames = ['control2.htm']
 fileNames = ['name.htm']
+# fileNames = ['scripts.js']
 
 # fileNames.pop(0) # Don't upload ace.js, slow...
 
