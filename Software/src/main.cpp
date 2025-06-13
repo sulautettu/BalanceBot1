@@ -178,6 +178,7 @@ PID pidAngle(cPID, dT, PID_ANGLE_MAX, -PID_ANGLE_MAX);
 #define PID_POS_MAX 35
 PID pidPos(cPD, dT, PID_POS_MAX, -PID_POS_MAX);
 PID pidSpeed(cP, dT, PID_POS_MAX, -PID_POS_MAX);
+#define PID_NUM_CONTROLLERS 3
 
 uint8_t controlMode = 1; // 0 = only angle, 1 = angle+position, 2 = angle+speed
 
@@ -1031,7 +1032,7 @@ void parseSerial() {
 void parseCommand(char* data, uint8_t length, char* retMessage, uint16_t *retMessageLength) {
   *retMessageLength = 0;
   float val2;
-  if ((data[length-1]=='\n') && length>=3) {
+  if ((data[length-1]=='\n') && length>=2) {
     switch (data[0]) {
       case 'b': { // Measure battery voltage
         if (data[1]=='?') {
@@ -1041,29 +1042,47 @@ void parseCommand(char* data, uint8_t length, char* retMessage, uint16_t *retMes
       }
       case 'c': { // Change controller parameter
         uint8_t controllerNumber = data[1] - '0';
-        char cmd2 = data[2];
-        float val = atof(data+3);
-
+        
         // Make pointer to PID controller
-        PID* pidTemp;
-        switch (controllerNumber) {
-          case 1: pidTemp = &pidAngle; break;
-          case 2: pidTemp = &pidPos;   break;
-          case 3: pidTemp = &pidSpeed; break;
+        if (controllerNumber>=0 && controllerNumber<PID_NUM_CONTROLLERS) {
+          // Make pointer to PID controller
+          PID* pidTemp;
+          switch (controllerNumber) {
+            case 0: pidTemp = &pidAngle; break;
+            case 1: pidTemp = &pidPos;   break;
+            case 2: pidTemp = &pidSpeed; break;
+          }
+          char cmd2 = data[2];
+          if (data[3]=='?') {
+            float val;
+            switch (cmd2) {
+              case 'p': val = pidTemp->K;  break;
+              case 'i': val = pidTemp->Ti; break;
+              case 'd': val = pidTemp->Td; break;
+              case 'n': val = pidTemp->N; break;
+              case 'r': val = pidTemp->R; break;
+              case 't': val = pidTemp->controllerType; break;
+              case 'm': val = pidTemp->maxOutput; break;
+              case 'o': val = -pidTemp->minOutput; break;
+            }
+            *retMessageLength = sprintf(retMessage, "%c%d%c%.3f\n", data[0], controllerNumber, cmd2, val);          
+          } else {
+            float val = atof(data+3);
+            switch (cmd2) {
+              case 'p': pidTemp->K = val;  break;
+              case 'i': pidTemp->Ti = val; break;
+              case 'd': pidTemp->Td = val; break;
+              case 'n': pidTemp->N = val; break;
+              case 'r': pidTemp->R = val; break;
+              case 't': pidTemp->controllerType = (uint8_t) val; break;
+              case 'm': pidTemp->maxOutput = val; break;
+              case 'o': pidTemp->minOutput = -val; break;
+            }
+            *retMessageLength = sprintf(retMessage, "set %c%d%c to %.3f\n", data[0], controllerNumber, cmd2, val);  
+          }         
+        } else {            
+          *retMessageLength = sprintf(retMessage, "Invalid controller number (%d)\n", controllerNumber);  
         }
-
-        switch (cmd2) {
-          case 'p': pidTemp->K = val;  break;
-          case 'i': pidTemp->Ti = val; break;
-          case 'd': pidTemp->Td = val; break;
-          case 'n': pidTemp->N = val; break;
-          case 't': pidTemp->controllerType = (uint8_t) val; break;
-          case 'm': pidTemp->maxOutput = val; break;
-          case 'o': pidTemp->minOutput = -val; break;
-        }
-        pidTemp->updateParameters();
-
-        *retMessageLength = sprintf(retMessage, "Set controller %d P:%.2f, I:%.2f, D:%.2f, N:%.2f, type: %d", controllerNumber, pidTemp->K, pidTemp->Ti, pidTemp->Td, pidTemp->N, pidTemp->controllerType);
         break;
       }
       case 'a': // Change angle offset
@@ -1155,12 +1174,26 @@ void parseCommand(char* data, uint8_t length, char* retMessage, uint16_t *retMes
             *retMessageLength = sprintf(retMessage, "Speed %d steer %d", param1, param2);
             break;
           }
-          case 'g':
-            remoteControl.speedGain = atof(data+2);
+          case 'g': 
+          {
+            if (data[2]=='?') 
+            {
+              *retMessageLength = sprintf(retMessage, "%c%c%.3f\n", data[0], data[1], remoteControl.speedGain);          
+            } else {
+              remoteControl.speedGain = atof(data+2);
+            }
             break;
+          }
           case 'h':
-            remoteControl.steerGain = atof(data+2);
+          {
+            if (data[2]=='?') 
+            {
+              *retMessageLength = sprintf(retMessage, "%c%c%.3f\n", data[0], data[1], remoteControl.steerGain);          
+            } else {
+              remoteControl.steerGain = atof(data+2);
+            }
             break;
+          }
           case 'l': {
             uint8_t val = atoi(data+2);
             if (val>1) {

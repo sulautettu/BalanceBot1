@@ -22,6 +22,7 @@ function send(id,value,min_time_transmit,elem) {
         {
           try {
             ws.send(id + value + '\n');
+            console.log('Sent: ' + id + value + '\n')
             elem.lastSend = new Date().getTime();
             return;
           } catch(e) {

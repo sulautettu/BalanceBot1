@@ -13,140 +13,60 @@
     <div id='item'> </div>
   </div>
   <img src="icon_snail.png" width=10%>  
-  <input id="c1p" type="range" min="0" max="5" value="1"   step=".01" class="slider-color" oninput="send('c1p', this.value,80,this)" />
+  <input id="c0p" type="range" min="0" max="5" value="1"   step=".01" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_hare.png" width=10%><br />
   
   <img src="icon_speed.png" width=10% style="transform:scale(-1,1);">  
-  <input id="speedgain" type="range" min="0" max="0.5" value="0.05"   step=".01" class="slider-color" oninput="send('rg', this.value,80,this)" />
+  <input id="rg" type="range" min="0" max="0.5" value="0.05"   step=".01" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_speed.png" width=10%><br />
 
   
   <img src="icon_steer_small.png" width=10%">  
-  <input id="steergain" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send('rh', this.value,80,this)" />
+  <input id="rh" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_steer_large.png" width=10%><br />
   
   <img src="icon_angle_small.png" width=10%">  
-  <input id="c3m" type="range" min="3"    max="50" value="10" step="1" class="slider-color" oninput="send('c3m', this.value,80,this)" />
+  <input id="c2m" type="range" min="3"    max="50" value="10" step="1" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_angle_large.png" width=10%><br />
 Status: <span id="connectiondisplay">Trying to connect</span>
 </div>
 
 
+
+
+<script type="text/javascript" src="./scripts.js"></script>
+
 <script>
-var speedgainslider = document.querySelector('#speedgain');
-var steergainslider = document.querySelector('#steergain');
+var sliderList = document.getElementsByClassName("slider-color");
+var sliderNames = Array()
+for (var a=0; a<sliderList.length; a++) sliderNames[a] = sliderList[a].id;
+// console.log(sliderNames)
+
+function processMessage(message) 
+{
+  str = message.data;
+  for (var a=0; a<sliderNames.length; a++) 
+  {
+    if (str.startsWith(sliderNames[a]))
+    {
+      valStr = str.substr(sliderNames[a].length)
+      document.getElementById(sliderNames[a]).value = parseFloat(valStr);
+    }
+  }
+}
+
+function onPageOpen()
+{
+  for (var a=0; a<sliderNames.length; a++) 
+  {
+    send(sliderNames[a], '?', 80, sliderList[a]);
+  }
+}
+
 var dragItem = document.querySelector('#item');
 var joystick = document.querySelector('#container');
 
-function send(id,value,min_time_transmit,elem) {
-    var now = new Date().getTime();
-    if (elem.sendTimeout)
-    {
-       clearTimeout(elem.sendTimeout);
-       elem.sendTimeout = null;
-    }
-    if (ws.readyState !== WebSocket.OPEN) {
-      return;
-    }
-    if(elem.lastSend === undefined || now - elem.lastSend >= min_time_transmit) {
-        if (ws.bufferedAmount>0)
-        {
-          elem.lastId = id;
-          elem.lastValue = value;
-          elem.sendTimeout = setTimeout(function send_trafficjam() {
-            elem.sendTimeout = null;
-            send(elem.lastId,elem.lastValue,min_time_transmit,elem);
-          }, min_time_transmit);
-        }
-        else
-        {
-          try {
-            ws.send(id + value + '\n');
-            elem.lastSend = new Date().getTime();
-            return;
-          } catch(e) {
-            console.log(e);
-          }
-        }
-    }
-    else
-    {
-        elem.lastValue = value;
-        elem.lastId = id;
-        var ms = elem.lastSend !== undefined ? min_time_transmit - (now - elem.lastSend) : min_time_transmit;
-        if(ms < 0)
-            ms = 0;
-        elem.sendTimeout = setTimeout(function send_waittransmit() {
-            elem.sendTimeout = null;
-            send(elem.lastId,elem.lastValue,min_time_transmit,elem);
-        }, ms);
-    }
-}
 
-var retransmitInterval;
-const connectiondisplay= document.getElementById('connectiondisplay');
-const WS_URL = "ws://" + window.location.host + ":81/ws";
-var ws;
-
-function connect_ws() {
-  ws = new WebSocket(WS_URL);
-  
-  ws.onopen = function() {
-    connectiondisplay.textContent = "Connected";
-    send('rg', speedgainslider.value,0,speedgainslider);
-    send('rh', steergainslider.value,0,steergainslider); 
-    retransmitInterval=setInterval(function ws_onopen_ping() {
-      if (ws.bufferedAmount == 0)
-      {
-        ws.send("0");
-      }
-    }, 1000);
-  };
-
-  ws.onclose = function() {
-    if (checkConnectionInterval)
-    {
-      connectiondisplay.textContent = "Disconnected";
-    }
-    else
-    {
-      connectiondisplay.textContent = "Disconnected. Another client is active, refresh to continue";
-    }
-
-    if (retransmitInterval)    
-    {        
-      clearInterval(retransmitInterval);        
-      retransmitInterval = null;     
-    }
-  };
-
-  ws.onmessage = function (message) {
-    console.log(message)
-    if (typeof message.data === "string") {
-      if (message.data === "CLOSE")
-      {
-        if (checkConnectionInterval)
-        {        
-          clearInterval(checkConnectionInterval);
-          checkConnectionInterval= null;     
-        }
-      }
-      else
-      {
-        connectiondisplay.textContent = message.data;
-      }
-    }
-  };
-}
-
-connect_ws();
-
-var checkConnectionInterval = setInterval(function check_connection_interval() {
-  if (ws.readyState == WebSocket.CLOSED) {
-    connectiondisplay.textContent = "Reconnecting ...";
-    connect_ws();
-  }
-}, 5000);
 
 const joystickfactor = 2.8;
     

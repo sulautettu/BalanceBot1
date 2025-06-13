@@ -44,21 +44,39 @@ Status:
 <script type="text/javascript" src="./scripts.js"></script>
 
 <script>
+  var sliderList = document.getElementsByClassName("slider-color");
+var sliderNames = Array()
+for (var a=0; a<sliderList.length; a++) sliderNames[a] = sliderList[a].id;
+// console.log(sliderNames)
+
 function processMessage(message) 
 {
-    str = message.data;
-    if (str.startsWith("Robot name: "))
+  str = message.data;
+  for (var a=0; a<sliderNames.length; a++) 
+  {
+    if (str.startsWith(sliderNames[a]))
     {
-        robotDisplayName = str.split(':')[1];
-        console.log('Name received: ' + robotDisplayName);
-        namedisplay.textContent = robotDisplayName.trim();
+      valStr = str.substr(sliderNames[a].length)
+      document.getElementById(sliderNames[a]).value = parseFloat(valStr);
     }
+  }
+
+  if (str.startsWith("Robot name: "))
+  {
+      robotDisplayName = str.split(':')[1];
+      console.log('Name received: ' + robotDisplayName);
+      namedisplay.textContent = robotDisplayName.trim();
+  }
 }
 
 function onPageOpen()
 {
-    /* Retrieve robot name */
-    send('wo', '?', 80, this);
+  for (var a=0; a<sliderNames.length; a++) 
+  {
+    send(sliderNames[a], '?', 80, sliderList[a]);
+  }
+  /* Retrieve robot name */
+  send('wo', '?', 80, this);
 }
 
 </script>
