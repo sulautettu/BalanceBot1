@@ -48,6 +48,12 @@ const connectiondisplay= document.getElementById('connectiondisplay');
 const WS_URL = "ws://" + window.location.host + ":81/ws";
 var ws;
 
+function processMessage(message) 
+{
+    console.log(message);
+}
+
+
 function connect_ws() {
   ws = new WebSocket(WS_URL);
   
@@ -92,6 +98,7 @@ function connect_ws() {
       else
       {
         connectiondisplay.textContent = message.data;
+        processMessage(message);
       }
     }
   };

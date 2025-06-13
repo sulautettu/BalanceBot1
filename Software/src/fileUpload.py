@@ -10,7 +10,7 @@ fileNames = [f for f in listdir(filePath) if isfile(join(filePath, f))]
 fileNames = ['workshop.htm', 'tuneSpeed.htm']
 # fileNames = ['icon_steer_small.png', 'icon_steer_large.png']
 # fileNames = ['control2.htm']
-fileNames = ['name.htm']
+fileNames = ['name.htm','scripts.js']
 # fileNames = ['scripts.js']
 
 # fileNames.pop(0) # Don't upload ace.js, slow...

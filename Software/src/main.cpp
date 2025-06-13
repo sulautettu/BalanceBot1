@@ -125,7 +125,7 @@ struct {
 // ----- Function prototypes
 void sendWifiList(void);
 void parseSerial();
-String parseCommand(char* data, uint8_t length);
+void parseCommand(char* data, uint8_t length, char* retMessage, uint16_t *retMessageLength);
 void calculateGyroOffset(uint8_t nSample);
 void readSensor();
 void initSensor(uint8_t n);
@@ -1002,9 +1002,10 @@ void loop() {
 
 void onNewUdpPackage(AsyncUDPPacket packet)
 {
-  String returnBuf;
-  returnBuf = parseCommand((char*) packet.data(), packet.length());
-  packet.print(returnBuf);
+  char returnMessage[128];
+  uint16_t returnMessageLength;
+  parseCommand((char*) packet.data(), packet.length(), returnMessage, &returnMessageLength);
+  packet.print((String) returnMessage);
 }
 
 void parseSerial() {
@@ -1013,30 +1014,28 @@ void parseSerial() {
   char currentChar;
 
   while (Serial.available()) {
-  String returnBuf;
     currentChar = Serial.read();
     serialBuf[pos++] = currentChar;
     if (currentChar == '\n') {
-      returnBuf = parseCommand(serialBuf, pos);
-      pos = 0;
-      while (Serial.available()) Serial.read();
+      char returnMessage[128];
+      uint16_t returnMessageLength;
+      parseCommand(serialBuf, pos, returnMessage, &returnMessageLength);
+      while (Serial.available()) Serial.read(); // Empty buffer
       memset(serialBuf, 0, sizeof(serialBuf));
-      Serial.println(returnBuf);
+      Serial.println(returnMessage);
     }
   }
 
 }
 
-String parseCommand(char* data, uint8_t length) {
-  // String returnBuf = "";
-  char returnBuf[128];
-  uint16_t retMessageLength = 0;
+void parseCommand(char* data, uint8_t length, char* retMessage, uint16_t *retMessageLength) {
+  *retMessageLength = 0;
   float val2;
   if ((data[length-1]=='\n') && length>=3) {
     switch (data[0]) {
       case 'b': { // Measure battery voltage
         if (data[1]=='?') {
-          retMessageLength = sprintf(returnBuf, "Battery voltage: %.3f V\n", avgBatteryVoltage);
+          *retMessageLength = sprintf(retMessage, "Battery voltage: %.3f V\n", avgBatteryVoltage);
         }
         break;
       }
@@ -1064,20 +1063,20 @@ String parseCommand(char* data, uint8_t length) {
         }
         pidTemp->updateParameters();
 
-        sprintf(returnBuf, "Set controller %d P:%.2f, I:%.2f, D:%.2f, N:%.2f, type: %d", controllerNumber, pidTemp->K, pidTemp->Ti, pidTemp->Td, pidTemp->N, pidTemp->controllerType);
+        *retMessageLength = sprintf(retMessage, "Set controller %d P:%.2f, I:%.2f, D:%.2f, N:%.2f, type: %d", controllerNumber, pidTemp->K, pidTemp->Ti, pidTemp->Td, pidTemp->N, pidTemp->controllerType);
         break;
       }
       case 'a': // Change angle offset
         angleOffset = atof(data+1);
-        sprintf(returnBuf, "angleOffset updated to %.3f", angleOffset);
+        *retMessageLength = sprintf(retMessage, "angleOffset updated to %.3f", angleOffset);
         break;
       case 'f':
         gyroFilterConstant = atof(data+1);
-        sprintf(returnBuf, "gyroFilterConstant to %.3f", gyroFilterConstant);
+        *retMessageLength = sprintf(retMessage, "gyroFilterConstant to %.3f", gyroFilterConstant);
         break;
       case 'v':
         motorCurrent = atof(data+1);
-        sprintf(returnBuf, "motorCurrent updated to %d", motorCurrent);
+        *retMessageLength = sprintf(retMessage, "motorCurrent updated to %d", motorCurrent);
         dacWrite(PIN_MOTOR_CURRENT, motorCurrent);
         break;
       case 'm':
@@ -1116,11 +1115,11 @@ String parseCommand(char* data, uint8_t length) {
         uint8_t cmd2 = atoi(data+1);
         if (cmd2==1) {  // calibrate gyro
           calculateGyroOffset(100);
-          sprintf(returnBuf, "Gyro offset calibration started");
+          *retMessageLength = sprintf(retMessage, "Gyro offset calibration started");
         } else if (cmd2==2) {  // calibrate acc
           float oldAngleOffset = angleOffset;
           angleOffset = filterAngle;
-          sprintf(returnBuf, "Updating angle offset from %.2f to %.2f", oldAngleOffset, angleOffset);
+          *retMessageLength = sprintf(retMessage, "Updating angle offset from %.2f to %.2f", oldAngleOffset, angleOffset);
           preferences.putFloat("angle_offset", angleOffset);
         }
         break;}
@@ -1153,7 +1152,7 @@ String parseCommand(char* data, uint8_t length) {
             }
             remoteControl.speed = param2 * remoteControl.speedGain;
             remoteControl.steer = param1 * remoteControl.steerGain;
-            Serial << "Speed, steer: " << param1 << ", " << param2 << endl;
+            *retMessageLength = sprintf(retMessage, "Speed %d steer %d", param1, param2);
             break;
           }
           case 'g':
@@ -1206,7 +1205,7 @@ String parseCommand(char* data, uint8_t length) {
 
         switch (cmd2) {
           case 'r':
-            Serial.println("Rebooting...");
+            *retMessageLength = sprintf(retMessage, "Rebooting...");
             ESP.restart();
             break;
           case 'l': // Send wifi networks to WS client
@@ -1217,18 +1216,18 @@ String parseCommand(char* data, uint8_t length) {
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             preferences.putBytes("wifi_ssid", buf, 63);
-            sprintf(returnBuf, "Updated WiFi SSID to %s", buf);
+            *retMessageLength = sprintf(retMessage, "Updated WiFi SSID to %s", buf);
             break;
           case 'k': // Update WiFi key
             len = length-3;
             memcpy(buf, &data[2], len);
             buf[len] = 0;
             preferences.putBytes("wifi_key", buf, 63);
-            sprintf(returnBuf, "Updated WiFi key to %s", buf);
+            *retMessageLength = sprintf(retMessage, "Updated WiFi key to %s", buf);
             break;
           case 'm': // WiFi mode (0=AP, 1=use SSID)
             preferences.putUInt("wifi_mode", atoi(&data[2]));
-            sprintf(returnBuf, "Updated WiFi mode to %d (0=access point, 1=connect to SSID)", atoi(&data[2]));
+            *retMessageLength = sprintf(retMessage, "Updated WiFi mode to %d (0=access point, 1=connect to SSID)", atoi(&data[2]));
             break;
           case 'n': // Robot name for access point / dns
             len = length-3;
@@ -1237,24 +1236,24 @@ String parseCommand(char* data, uint8_t length) {
             if (len>=4) {
               preferences.putBytes("robot_name", buf, 63);
             }
-            sprintf(returnBuf, "Updated robot name to:  %s", buf);
+            *retMessageLength = sprintf(retMessage, "Updated robot name to:  %s", buf);
             break;
           case 'o': // Robot name for display only
           {            
             if (data[2]=='?') {
               char displayName[63];
               preferences.getBytes("display_name", displayName, 63);
-              retMessageLength = sprintf(returnBuf, "Robot name: %s", displayName);
+              *retMessageLength = sprintf(retMessage, "Robot name: %s", displayName);
             } else {
               len = length-3;
               memcpy(buf, &data[2], len);
               buf[len] = 0;
               if (len>=4) {
                 preferences.putBytes("display_name", buf, 63);
-                retMessageLength = sprintf(returnBuf, "Updated robot display name to:  %s", buf);
+                *retMessageLength = sprintf(retMessage, "Updated robot display name to:  %s", buf);
               } else
               {
-                retMessageLength = sprintf(returnBuf, "Display name should be 4 or more characters long");
+                *retMessageLength = sprintf(retMessage, "Display name should be 4 or more characters long");
               }
             }
             break;
@@ -1266,7 +1265,6 @@ String parseCommand(char* data, uint8_t length) {
         break;
     }
   }
-  return returnBuf;
 }
 
 void sendWifiList(void) {
@@ -1369,7 +1367,6 @@ void setMicroStep(uint8_t uStep) {
 }
 
 void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length) {
-
     switch(type) {
         case WStype_DISCONNECTED:
             Serial.printf("[%u] Disconnected!\n", num);
@@ -1382,10 +1379,18 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
                 digitalWrite(PIN_LED_LEFT, 1);
             }
             break;
-        case WStype_TEXT:
+        case WStype_TEXT: 
+          {
+            char returnMessage[128];
+            uint16_t returnMessageLength;
             Serial.printf("[%u] get Text: %s\n", num, payload);
-            parseCommand((char*) payload, length);
+            parseCommand((char*) payload, length, returnMessage, &returnMessageLength);
+            if (returnMessageLength>0) 
+            {
+              wsServer.sendTXT(num, returnMessage, returnMessageLength);
+            }
             break;
+          }
         case WStype_BIN: {
             // Serial.printf("[%u] get binary length: %u\n", num, length);
 

@@ -2,17 +2,27 @@
 <head>
 <meta name='viewport'         content='width=device-width,         initial-scale=1.0,         user-scalable=no' />
 <title>Robot name</title>
+
+<script>
+function processMessage(message) 
+{
+    console.log(message);
+    console.log("hoi")
+}
+
+</script>
+
 </head>
 
 <body>
 Hello world!<br /><br />
 
-I am a robot. Others now me as <b>XJ#351r</b><br /><br />
+I am a robot. Others now me as <span id="namedisplay"><b>.</b></span><br /><br />
 
 I would like to have a personal name. Could you give me one?<br /><br />
 
 <input type="text" id="wn" value="" style="width:400px" maxlength="32"><br />
-<button type="button" onclick="send('wo', document.getElementById('wn').value, 80, this) ">Send name</button>
+<button type="button" onclick="send('wo', document.getElementById('wn').value, 80, this); send('wo', '?', 80, this) ">Send name</button>
 
 <br /><br />
 Received name: [new name]<br /><br />
