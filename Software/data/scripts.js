@@ -53,6 +53,11 @@ function processMessage(message)
     console.log(message);
 }
 
+/* Placeholder, will be overloaded in other pages probably */
+function onPageOpen()
+{
+
+}
 
 function connect_ws() {
   ws = new WebSocket(WS_URL);
@@ -65,6 +70,7 @@ function connect_ws() {
         ws.send("0");
       }
     }, 1000);
+    onPageOpen();
   };
 
   ws.onclose = function() {

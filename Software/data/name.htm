@@ -3,29 +3,21 @@
 <meta name='viewport'         content='width=device-width,         initial-scale=1.0,         user-scalable=no' />
 <title>Robot name</title>
 
-<script>
-function processMessage(message) 
-{
-    console.log(message);
-    console.log("hoi")
-}
 
-</script>
 
 </head>
 
 <body>
 Hello world!<br /><br />
 
-I am a robot. Others now me as <span id="namedisplay"><b>.</b></span><br /><br />
+I am a robot. Others now me as <b><span id="namedisplay">.</span></b><br /><br />
 
 I would like to have a personal name. Could you give me one?<br /><br />
 
 <input type="text" id="wn" value="" style="width:400px" maxlength="32"><br />
-<button type="button" onclick="send('wo', document.getElementById('wn').value, 80, this); send('wo', '?', 80, this) ">Send name</button>
+<button type="button" onclick="send('wo', document.getElementById('wn').value, 80, this); send('wo', '?', 80, this);">Send name</button>
 
 <br /><br />
-Received name: [new name]<br /><br />
 
 <a href="workshop.htm">Next</a>
 <br />
@@ -33,6 +25,27 @@ Status:
 <span id="connectiondisplay">Trying to connect</span>
 
 <script type="text/javascript" src="./scripts.js"></script>
+<script>
+/* Overload function, such that we can do additional processing of messages */
+function processMessage(message) 
+{
+    str = message.data;
+    if (str.startsWith("Robot name: "))
+    {
+        robotDisplayName = str.split(':')[1];
+        console.log('Name received: ' + robotDisplayName);
+        namedisplay.textContent = robotDisplayName.trim();
+    }
+}
+
+function onPageOpen()
+{
+    /* Retrieve robot name */
+    send('wo', '?', 80, this);
+}
+
+</script>
+
 </body>
 
 

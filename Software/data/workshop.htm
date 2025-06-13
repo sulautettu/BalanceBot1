@@ -6,7 +6,7 @@
 </head>
 
 <body>
-I am <b>[DALEK]</b>. Thanks for the cool name :)<br /><br />
+I am <b><span id="namedisplay">.</span></b>. Thanks for the cool name :)<br /><br />
 
 I need your help! I want to race. I want to feel the wind in my circuits. <br /><br />
 
@@ -40,120 +40,27 @@ Status:
 
 </body>
 
+
+<script type="text/javascript" src="./scripts.js"></script>
+
 <script>
-var speedgainslider = document.querySelector('#speedgain');
-var steergainslider = document.querySelector('#steergain');
-var dragItem = document.querySelector('#item');
-
-function send(id,value,min_time_transmit,elem) {
-    var now = new Date().getTime();
-    if (elem.sendTimeout)
+function processMessage(message) 
+{
+    str = message.data;
+    if (str.startsWith("Robot name: "))
     {
-       clearTimeout(elem.sendTimeout);
-       elem.sendTimeout = null;
-    }
-    if (ws.readyState !== WebSocket.OPEN) {
-      return;
-    }
-    if(elem.lastSend === undefined || now - elem.lastSend >= min_time_transmit) {
-        if (ws.bufferedAmount>0)
-        {
-          elem.lastId = id;
-          elem.lastValue = value;
-          elem.sendTimeout = setTimeout(function send_trafficjam() {
-            elem.sendTimeout = null;
-            send(elem.lastId,elem.lastValue,min_time_transmit,elem);
-          }, min_time_transmit);
-        }
-        else
-        {
-          try {
-            ws.send(id + value + 'x');
-            elem.lastSend = new Date().getTime();
-            return;
-          } catch(e) {
-            console.log(e);
-          }
-        }
-    }
-    else
-    {
-        elem.lastValue = value;
-        elem.lastId = id;
-        var ms = elem.lastSend !== undefined ? min_time_transmit - (now - elem.lastSend) : min_time_transmit;
-        if(ms < 0)
-            ms = 0;
-        elem.sendTimeout = setTimeout(function send_waittransmit() {
-            elem.sendTimeout = null;
-            send(elem.lastId,elem.lastValue,min_time_transmit,elem);
-        }, ms);
+        robotDisplayName = str.split(':')[1];
+        console.log('Name received: ' + robotDisplayName);
+        namedisplay.textContent = robotDisplayName.trim();
     }
 }
 
-var retransmitInterval;
-const connectiondisplay= document.getElementById('connectiondisplay');
-const WS_URL = "ws://" + window.location.host + ":81/ws";
-var ws;
-
-function connect_ws() {
-  ws = new WebSocket(WS_URL);
-  
-  ws.onopen = function() {
-    connectiondisplay.textContent = "Connected";
-    retransmitInterval=setInterval(function ws_onopen_ping() {
-      if (ws.bufferedAmount == 0)
-      {
-        ws.send("0");
-      }
-    }, 1000);
-  };
-
-  ws.onclose = function() {
-    if (checkConnectionInterval)
-    {
-      connectiondisplay.textContent = "Disconnected";
-    }
-    else
-    {
-      connectiondisplay.textContent = "Disconnected. Another client is active, refresh to continue";
-    }
-
-    if (retransmitInterval)    
-    {        
-      clearInterval(retransmitInterval);        
-      retransmitInterval = null;     
-    }
-  };
-
-  ws.onmessage = function (message) {
-    console.log(message)
-    if (typeof message.data === "string") {
-      if (message.data === "CLOSE")
-      {
-        if (checkConnectionInterval)
-        {        
-          clearInterval(checkConnectionInterval);
-          checkConnectionInterval= null;     
-        }
-      }
-      else
-      {
-        connectiondisplay.textContent = message.data;
-      }
-    }
-  };
+function onPageOpen()
+{
+    /* Retrieve robot name */
+    send('wo', '?', 80, this);
 }
 
-connect_ws();
-
-var checkConnectionInterval = setInterval(function check_connection_interval() {
-  if (ws.readyState == WebSocket.CLOSED) {
-    connectiondisplay.textContent = "Reconnecting ...";
-    connect_ws();
-  }
-}, 5000);
-
-
-
+</script>
 </script>
 </html>
