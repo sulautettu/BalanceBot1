@@ -22,12 +22,14 @@
 
   
   <img src="icon_steer_small.png" width=10%">  
-  <input id="rh" type="range" min="0"    max="1" value="0.25" step=".05" class="slider-color" oninput="send(this.id, this.value,80,this)" />
+  <input id="rh" type="range" min="0"    max="3" value="0.25" step=".05" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_steer_large.png" width=10%><br />
   
   <img src="icon_angle_small.png" width=10%">  
   <input id="c2m" type="range" min="3"    max="50" value="10" step="1" class="slider-color" oninput="send(this.id, this.value,80,this)" />
   <img src="icon_angle_large.png" width=10%><br />
+
+  <!-- <input id="c0d" type="range" min="0.01"    max="0.3" value="0.1" step="0.005" class="slider-color" oninput="send(this.id, this.value,80,this)" /> -->
 Status: <span id="connectiondisplay">Trying to connect</span>
 </div>
 
